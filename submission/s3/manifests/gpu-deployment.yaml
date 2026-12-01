@@ -1,0 +1,32 @@
+# Manifest thiết kế. Image là placeholder. Khởi tạo 1 replica, sizing peak 2.
+# Node pool phải cấp GPU nguyên chiếc và gắn nhãn accelerator: tesla-t4.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: logix-gpu-inference
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: logix-gpu-inference
+  template:
+    metadata:
+      labels:
+        app: logix-gpu-inference
+    spec:
+      nodeSelector:
+        accelerator: tesla-t4
+      containers:
+        - name: inference
+          image: registry.example.com/logix/inference:design
+          ports:
+            - name: health
+              containerPort: 8080
+          resources:
+            limits:
+              nvidia.com/gpu: 1
+          readinessProbe:
+            # Hợp đồng ứng dụng: trả 503 đến khi model đã load và warm-up thành công.
+            httpGet:
+              path: /readyz
+              port: health

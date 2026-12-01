@@ -1,0 +1,53 @@
+# Section 3 · machine-readable half of your design. The checker recomputes every number here.
+# Your DESIGN file (Markdown, PDF, slides, a drawn diagram — your choice) explains WHY.
+app:
+  name: LogiX-VN
+  one_line: AI phân loại ảnh kiện hàng tại trạm phân loại cho 100 người dùng.
+load:
+  peak_rps: 100
+  peak_to_avg: 4
+  slo_p95_ms: 500
+  assumption_why: Giả định 100 người dùng gửi trung bình 1 ảnh/giây/người trong 4 giờ cao điểm và tổng tải giảm còn 10 RPS trong 20 giờ còn lại, tương ứng trung bình 25 RPS.
+tiers:                # one entry per tier; add as many as your architecture has
+  - name: cpu-preprocessing
+    kind: Deployment
+    bound: cpu
+    load_share: 1.0
+    per_replica_rps: 50 # Giả định thiết kế.
+    target_util: 0.7
+    replicas_peak: 3
+    replicas_min: 1
+    latency_s: 0.04
+    in_flight: 4
+    cold_start_s: 5 # Giả định thiết kế.
+    scale_signal: cpu
+    gpu: {type: none, per_replica: 0, sharing: none}
+  - name: gpu-inference
+    kind: Deployment
+    bound: gpu
+    load_share: 1.0
+    per_replica_rps: 100 # Giả định thiết kế, chưa đo.
+    target_util: 0.7
+    replicas_peak: 2
+    replicas_min: 1
+    latency_s: 0.12
+    in_flight: 12
+    cold_start_s: 20 # Từ fixture S1.
+    scale_signal: queue_depth
+    gpu: {type: Tesla T4, per_replica: 1, sharing: dedicated}
+evidence:             # copy from YOUR results files; the checker compares
+  # S1 uses the official fallback fixture (valid: false).
+  from_s1: {X_gpu_img_s: 2500.0, T_cold_s: 20.0}
+  from_s2: {queue_policy_p95_wait_s: 2, cpu_policy_p95_wait_s: 151}
+cost:
+  gpu_hour_usd: 0.35 # Giá giả định.
+  gpu_hours_per_day_min: 24
+  gpu_hours_per_day_peak: 48
+  # Lịch: 20 giờ × 1 GPU + 4 giờ × 2 GPU = 28 GPU-giờ, 9,80 USD/ngày.
+  usd_per_1k_requests: 0.004537
+
+
+failure_modes:
+  - {what: "Queue bị ùn tắc khi lượng ảnh tăng đột biến", detect: "Queue depth và tuổi request cũ nhất tăng", respond: "Tăng GPU replicas và giới hạn request đầu vào"}
+  - {what: "GPU pod không load được model", detect: "Readiness probe thất bại và model load errors tăng", respond: "Restart pod lỗi và chuyển tải sang replica Ready"}
+  - {what: "Ảnh kiện hàng bị mờ hoặc thiếu sáng", detect: "Invalid image rate tăng và chất lượng ảnh thấp", respond: "Yêu cầu chụp lại hoặc chuyển sang kiểm tra thủ công"}

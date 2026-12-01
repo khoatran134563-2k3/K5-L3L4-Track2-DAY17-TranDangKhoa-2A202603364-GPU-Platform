@@ -1,0 +1,25 @@
+# Manifest thiết kế. Image là placeholder. Khởi tạo 1 replica, sizing peak 3.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: logix-cpu-preprocessing
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: logix-cpu-preprocessing
+  template:
+    metadata:
+      labels:
+        app: logix-cpu-preprocessing
+    spec:
+      containers:
+        - name: preprocessor
+          image: registry.example.com/logix/preprocessor:design
+          ports:
+            - name: health
+              containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: health
